@@ -249,7 +249,11 @@ def build_client(api_key: str | None) -> OpenAI | None:
     key = api_key or os.getenv("OPENAI_API_KEY")
     if not key:
         return None
-    return OpenAI(api_key=key)
+    client_kwargs = {"api_key": key}
+    base_url = os.getenv("OPENAI_BASE_URL")
+    if base_url:
+        client_kwargs["base_url"] = base_url
+    return OpenAI(**client_kwargs)
 
 
 # ------------------------ Main Streamlit app ------------------------ #

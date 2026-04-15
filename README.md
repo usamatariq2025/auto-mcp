@@ -156,14 +156,46 @@ All configuration is done via environment variables in the `.env` file. See `.en
 
 | Variable | Description |
 |---|---|
-| `OPENAI_API_KEY` | OpenAI API key for code generation and validation |
+| `OPENAI_API_KEY` | API key for code generation and validation (OpenAI or compatible provider) |
+
+### Using OpenAI-Compatible Providers
+
+AutoMCP works with **any OpenAI-compatible API** -- not just OpenAI. Set `OPENAI_BASE_URL` to point at your provider:
+
+```bash
+# Ollama (local)
+OPENAI_BASE_URL=http://localhost:11434/v1
+OPENAI_API_KEY=ollama                    # Ollama ignores the key but it must be set
+OPENAI_MODEL=llama3
+
+# LM Studio (local)
+OPENAI_BASE_URL=http://localhost:1234/v1
+OPENAI_API_KEY=lm-studio
+OPENAI_MODEL=deepseek-coder
+
+# vLLM (local)
+OPENAI_BASE_URL=http://localhost:8080/v1
+OPENAI_API_KEY=token-abc123
+OPENAI_MODEL=codellama
+
+# Together AI
+OPENAI_BASE_URL=https://api.together.xyz/v1
+OPENAI_API_KEY=your-together-key
+OPENAI_MODEL=meta-llama/Llama-3-70b-chat-hf
+
+# Groq
+OPENAI_BASE_URL=https://api.groq.com/openai/v1
+OPENAI_API_KEY=your-groq-key
+OPENAI_MODEL=llama3-70b-8192
+```
 
 ### Optional
 
 | Variable | Default | Description |
 |---|---|---|
+| `OPENAI_BASE_URL` | (none, uses OpenAI) | Base URL for any OpenAI-compatible API |
 | `GOOGLE_API_KEY` | (none) | Google API key for Gemini ADK generation |
-| `OPENAI_MODEL` | `gpt-4o` | OpenAI model for generation/validation |
+| `OPENAI_MODEL` | `gpt-4o` | Model name (must match your provider) |
 | `GEMINI_MODEL` | `gemini-2.5-flash-lite` | Gemini model for ADK generation |
 | `BACKEND_PORT` | `8000` | Backend API server port |
 | `VALIDATOR_PORT` | `8002` | Validator Agent port |

@@ -87,9 +87,13 @@ class ValidatorAgent(BaseAgent):
             logger.info("No OpenAI API key found, LLM validation disabled")
             return
         try:
-            self.openai_client = AsyncOpenAI(api_key=api_key)
+            client_kwargs = {"api_key": api_key}
+            base_url = os.getenv("OPENAI_BASE_URL")
+            if base_url:
+                client_kwargs["base_url"] = base_url
+            self.openai_client = AsyncOpenAI(**client_kwargs)
             self.telemetry_client = httpx.AsyncClient(timeout=5.0)
-            logger.info(f"Using OpenAI model: {self.model}")
+            logger.info(f"Using OpenAI model: {self.model}" + (f" via {base_url}" if base_url else ""))
         except Exception as e:
             logger.error(f"Error initializing OpenAI client: {e}")
 
