@@ -1,0 +1,30 @@
+# Virtual Environment
+.venv/
+venv/
+env/
+
+# Claude Code
+.claude/
+
+# Python
+*.pyc
+*pyc
+__pycache__
+*cpython*
+compile_cache/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.env
+!.env.example
+*.log
+*.bak
+.coverage
+htmlcov/
+node_modules/
+
+# Runtime
+logs/
+.pids/

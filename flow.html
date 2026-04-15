@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IAE-AutoMCP - Super Validator Integration Flow</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #3B82F6;
+            --success: #10B981;
+            --danger: #EF4444;
+            --warning: #F59E0B;
+            --bg-dark: #0F172A;
+            --card-bg: #1E293B;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-dark);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+
+        /* Flow Lines SVG Layer */
+        #connections {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Node Styling */
+        .node {
+            z-index: 10;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        
+        .node:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+        }
+
+        .node-active {
+            ring-width: 2px;
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.5);
+        }
+
+        /* Pulse Animation for active nodes */
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+        }
+        
+        .processing {
+            animation: pulse-ring 1.5s infinite;
+        }
+
+        /* Packet Animation */
+        .packet {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: white;
+            border-radius: 50%;
+            box-shadow: 0 0 10px white;
+            z-index: 20;
+            display: none;
+            transition: top 0.5s linear, left 0.5s linear;
+        }
+
+        /* SVG Line Styles */
+        .connection-line {
+            fill: none;
+            stroke: #475569;
+            stroke-width: 2;
+            transition: stroke 0.3s ease;
+        }
+        
+        .connection-line.active {
+            stroke: var(--primary);
+            stroke-width: 3;
+            stroke-dasharray: 10;
+            animation: dash 1s linear infinite;
+        }
+
+        .connection-line.error-path {
+            stroke: var(--danger);
+        }
+
+        .connection-line.success-path {
+            stroke: var(--success);
+        }
+
+        .connection-line.regeneration-path {
+            stroke: var(--warning);
+            stroke-dasharray: 5;
+        }
+
+        @keyframes dash {
+            to {
+                stroke-dashoffset: -20;
+            }
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Modal Transitions */
+        .modal-enter {
+            opacity: 0;
+            transform: scale(0.9);
+        }
+        .modal-enter-active {
+            opacity: 1;
+            transform: scale(1);
+            transition: opacity 300ms, transform 300ms;
+        }
+        .modal-exit {
+            opacity: 1;
+            transform: scale(1);
+        }
+        .modal-exit-active {
+            opacity: 0;
+            transform: scale(0.9);
+            transition: opacity 300ms, transform 300ms;
+        }
+
+    </style>
+</head>
+<body class="min-h-screen relative selection:bg-blue-500 selection:text-white pt-24">
+
+    <!-- Navbar -->
+    <nav class="fixed top-0 left-0 w-full bg-slate-900/90 backdrop-blur-md border-b border-slate-700 z-50 px-6 py-4 shadow-lg">
+        <div class="container mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <!-- Company Name -->
+            <div class="flex items-center gap-3 min-w-[200px]">
+                <div class="w-8 h-8 rounded bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center font-bold text-white">M</div>
+                <div class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500">
+                    IAE-AutoMCP
+                </div>
+            </div>
+
+            <!-- Simulation Controls (Center) -->
+            <div class="flex flex-wrap justify-center gap-3">
+                <button onclick="simulateFlow('success')" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg shadow font-medium transition flex items-center gap-2 text-sm">
+                    <i class="fas fa-play"></i> Simulate Success
+                </button>
+                <button onclick="simulateFlow('validation_fail')" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg shadow font-medium transition flex items-center gap-2 text-sm">
+                    <i class="fas fa-times-circle"></i> Validation Fail
+                </button>
+                <button onclick="simulateFlow('regeneration')" class="bg-yellow-600 hover:bg-yellow-700 text-white px-4 py-2 rounded-lg shadow font-medium transition flex items-center gap-2 text-sm">
+                    <i class="fas fa-sync-alt"></i> Regeneration Loop
+                </button>
+            </div>
+
+            <!-- Installation Guide Button (Right) -->
+            <div class="flex justify-end min-w-[200px]">
+                <button onclick="toggleTechStack()" class="text-slate-300 hover:text-white hover:bg-slate-800 font-medium transition flex items-center gap-2 border border-slate-700 hover:border-slate-500 px-4 py-2 rounded-lg bg-slate-800/50">
+                    <i class="fas fa-book text-blue-400"></i> Installation & Run Guide
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Installation & Run Guide Modal -->
+    <div id="tech-stack-modal" class="fixed inset-0 z-[100] hidden items-center justify-center">
+        <!-- Backdrop -->
+        <div class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity opacity-0" id="modal-backdrop" onclick="toggleTechStack()"></div>
+        
+        <!-- Modal Content -->
+        <div class="relative bg-slate-900 border border-slate-700 shadow-2xl rounded-2xl p-6 w-full max-w-4xl mx-4 max-h-[90vh] transform scale-90 opacity-0 transition-all duration-300 flex flex-col" id="modal-content">
+            <div class="flex justify-between items-start mb-6 border-b border-slate-800 pb-4 flex-shrink-0">
+                <div>
+                    <h3 class="text-2xl font-bold text-white flex items-center gap-2">
+                        <i class="fas fa-book text-blue-500"></i> Installation & Run Guide
+                    </h3>
+                    <p class="text-slate-400 text-sm mt-1">Complete step-by-step guide to install and run the project.</p>
+                </div>
+                <button onclick="toggleTechStack()" class="text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 p-2 rounded-lg transition">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-6 overflow-y-auto pr-2 flex-1 custom-scrollbar">
+                
+                <!-- Prerequisites -->
+                <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700/50">
+                    <h4 class="text-lg font-bold text-white mb-3 flex items-center gap-2">
+                        <i class="fas fa-check-circle text-green-400"></i> Prerequisites
+                    </h4>
+                    <ul class="space-y-2 text-sm text-slate-300">
+                        <li class="flex items-start gap-2">
+                            <i class="fas fa-check text-green-400 mt-1"></i>
+                            <span><strong>Python</strong> ≥ 3.11</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <i class="fas fa-check text-green-400 mt-1"></i>
+                            <span><strong>Node.js</strong> ≥ 18 and <strong>npm</strong></span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <i class="fas fa-check text-green-400 mt-1"></i>
+                            <span><strong>OpenAI API Key</strong> (optional, for chat features)</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <i class="fas fa-check text-green-400 mt-1"></i>
+                            <span><strong>Google ADK</strong> credentials (for MCP generation)</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Installation -->
+                <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700/50">
+                    <h4 class="text-lg font-bold text-white mb-3 flex items-center gap-2">
+                        <i class="fas fa-download text-blue-400"></i> Installation
+                    </h4>
+                    <div class="space-y-3 text-sm">
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold">Step 1: Install Python Dependencies</p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">pip install -r requirements.txt</code>
+                        </div>
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold">Step 2: Install Frontend Dependencies</p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">cd api_collector_frontend<br>npm install<br>cd ..</code>
+                        </div>
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold">Step 3: Environment Setup (Optional)</p>
+                            <p class="text-slate-300 text-xs mb-2">Create <code class="bg-slate-950 px-1 rounded">.env</code> file in project root:</p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">OPENAI_API_KEY=sk-your-key-here</code>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Running the Project -->
+                <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700/50">
+                    <h4 class="text-lg font-bold text-white mb-3 flex items-center gap-2">
+                        <i class="fas fa-play-circle text-purple-400"></i> Running the Project
+                    </h4>
+                    <div class="space-y-3 text-sm">
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold flex items-center gap-2">
+                                <i class="fas fa-server text-green-400"></i> Terminal 1: Backend Server
+                            </p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">python -m api_collector_backend</code>
+                            <p class="text-slate-300 text-xs mt-2">Available at: <code class="bg-slate-950 px-1 rounded">http://localhost:8000</code></p>
+                        </div>
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold flex items-center gap-2">
+                                <i class="fas fa-laptop-code text-blue-400"></i> Terminal 2: Frontend
+                            </p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">cd api_collector_frontend<br>npm run dev</code>
+                            <p class="text-slate-300 text-xs mt-2">Available at: <code class="bg-slate-950 px-1 rounded">http://localhost:5173</code></p>
+                        </div>
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold flex items-center gap-2">
+                                <i class="fas fa-shield-alt text-yellow-400"></i> Terminal 3: Super Validator (Optional)
+                            </p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">cd IAE-AutoMCP-Mcp_super_Validator<br>python http_server.py --port 8002</code>
+                            <p class="text-slate-300 text-xs mt-2">Available at: <code class="bg-slate-950 px-1 rounded">http://localhost:8002</code></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Start Script -->
+                <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700/50">
+                    <h4 class="text-lg font-bold text-white mb-3 flex items-center gap-2">
+                        <i class="fas fa-bolt text-yellow-400"></i> Quick Start (Windows)
+                    </h4>
+                    <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                        <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">start_all.bat</code>
+                        <p class="text-slate-300 text-xs mt-2">Starts all three services automatically in separate windows.</p>
+                    </div>
+                </div>
+
+                <!-- Usage Examples -->
+                <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700/50">
+                    <h4 class="text-lg font-bold text-white mb-3 flex items-center gap-2">
+                        <i class="fas fa-code text-orange-400"></i> Usage Examples
+                    </h4>
+                    <div class="space-y-3 text-sm">
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold">Generate MCP Server from API Spec</p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">cd mcp-generator<br>python agent_mcp_generator.py sample-data/example_api_spec.json</code>
+                        </div>
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold">With Super Validator</p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">python agent_mcp_generator.py spec.json --use-super-validator</code>
+                        </div>
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold">With Dynamic Validation</p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">python agent_mcp_generator.py spec.json --use-super-validator --enable-dynamic-validation</code>
+                        </div>
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold">Run Generated MCP Server</p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">python mcp-generator/mcp_server_generated.py</code>
+                            <p class="text-slate-300 text-xs mt-2">Server runs at: <code class="bg-slate-950 px-1 rounded">http://127.0.0.1:8504</code></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Testing -->
+                <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700/50">
+                    <h4 class="text-lg font-bold text-white mb-3 flex items-center gap-2">
+                        <i class="fas fa-vial text-pink-400"></i> Testing
+                    </h4>
+                    <div class="space-y-3 text-sm">
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold">Run Integration Tests</p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">python test_super_validator_integration.py</code>
+                        </div>
+                        <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-700">
+                            <p class="text-slate-400 mb-2 font-semibold">Test Validator Endpoint</p>
+                            <code class="block bg-slate-950 p-2 rounded text-green-400 font-mono text-xs">curl http://localhost:8002/health</code>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Troubleshooting -->
+                <div class="bg-slate-800/50 rounded-xl p-4 border border-slate-700/50">
+                    <h4 class="text-lg font-bold text-white mb-3 flex items-center gap-2">
+                        <i class="fas fa-wrench text-red-400"></i> Troubleshooting
+                    </h4>
+                    <div class="space-y-2 text-xs text-slate-300">
+                        <p><strong>Backend won't start?</strong> Check port 8000 availability, verify Python ≥ 3.11</p>
+                        <p><strong>Frontend issues?</strong> Ensure Node.js ≥ 18, run <code class="bg-slate-950 px-1 rounded">npm install</code> again</p>
+                        <p><strong>Validator errors?</strong> Ensure validator server is running on port 8002</p>
+                        <p><strong>CORS errors?</strong> Backend CORS configured for localhost:5173 and localhost:8501</p>
+                    </div>
+                </div>
+
+            </div>
+            
+            <div class="mt-6 pt-4 border-t border-slate-800 text-center flex-shrink-0">
+                <button onclick="toggleTechStack()" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-medium py-2 rounded-lg transition">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Background Grid -->
+    <div class="fixed inset-0 z-[-1] opacity-20" style="background-image: radial-gradient(#475569 1px, transparent 1px); background-size: 30px 30px;"></div>
+
+    <!-- SVG Layer for arrows -->
+    <svg id="connections"></svg>
+    
+    <!-- Data Packet -->
+    <div id="packet" class="packet"></div>
+
+    <div class="container mx-auto px-4 py-10 min-h-screen flex flex-col items-center justify-center">
+        
+        <header class="text-center mb-12 relative z-10">
+            <h1 class="text-3xl md:text-4xl font-bold text-white mb-2">
+                Super Validator Integration Flow
+            </h1>
+            <p class="text-slate-400">
+                Visualizing the complete workflow from API spec to validated MCP server.
+            </p>
+        </header>
+
+        <!-- Architecture Grid -->
+        <div class="relative w-full max-w-6xl grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-y-16 items-start place-items-center">
+
+            <!-- 1. API Spec Input -->
+            <div id="node-input" class="node glass-panel p-6 rounded-xl shadow-xl w-64 border-l-4 border-blue-500 md:col-start-2">
+                <div class="flex items-center gap-3 mb-3">
+                    <div class="p-3 bg-blue-500/20 rounded-lg text-blue-400">
+                        <i class="fas fa-file-code"></i>
+                    </div>
+                    <h3 class="font-bold text-lg">API Spec Input</h3>
+                </div>
+                <div class="space-y-2 text-sm text-slate-300">
+                    <div class="bg-slate-800 p-2 rounded border border-slate-700 flex items-center gap-2">
+                        <i class="fas fa-file-json text-xs"></i> <span>OpenAPI Spec</span>
+                    </div>
+                    <div class="bg-slate-800 p-2 rounded border border-slate-700 flex items-center gap-2">
+                        <i class="fas fa-file-code text-xs"></i> <span>Postman Collection</span>
+                    </div>
+                    <div class="bg-slate-800 p-2 rounded border border-slate-700 flex items-center gap-2">
+                        <i class="fas fa-python text-xs"></i> <span>Python SDK</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Creator Agent -->
+            <div id="node-creator" class="node glass-panel p-6 rounded-xl shadow-xl w-72 border-l-4 border-purple-500 md:col-start-2">
+                <div class="flex items-center gap-3 mb-3">
+                    <div class="p-3 bg-purple-500/20 rounded-lg text-purple-400">
+                        <i class="fas fa-robot"></i>
+                    </div>
+                    <h3 class="font-bold text-lg">Creator Agent</h3>
+                </div>
+                <ul class="text-sm text-slate-300 space-y-1 list-disc list-inside">
+                    <li>Analyzes API spec</li>
+                    <li>Generates FastMCP code</li>
+                    <li>Creates tool functions</li>
+                    <li>Saves to file</li>
+                </ul>
+            </div>
+
+            <!-- 3. Error Handler (Left Branch) -->
+            <div id="node-error" class="node glass-panel p-6 rounded-xl shadow-xl w-64 border-l-4 border-red-500 md:col-start-1 md:row-start-3">
+                <div class="flex items-center gap-3 mb-3">
+                    <div class="p-3 bg-red-500/20 rounded-lg text-red-400">
+                        <i class="fas fa-exclamation-triangle"></i>
+                    </div>
+                    <h3 class="font-bold text-lg">Generation Error</h3>
+                </div>
+                <p class="text-sm text-slate-300">
+                    Returns error message to user (e.g., "Invalid spec format").
+                </p>
+            </div>
+
+            <!-- 4. Super Validator Layer -->
+            <div class="md:col-start-2 md:row-start-3 w-full flex flex-col gap-6 p-10 rounded-2xl border border-dashed border-yellow-500 bg-yellow-900/30 relative shadow-2xl shadow-yellow-900/20">
+                <!-- Rotated Label on Left Side -->
+                <div class="absolute top-1/2 left-0 -translate-x-1/2 -translate-y-1/2 -rotate-90 bg-yellow-600 text-sm font-bold px-4 py-2 rounded-lg text-white uppercase tracking-wider shadow-lg whitespace-nowrap z-20">
+                    Super Validator
+                </div>
+
+                <!-- 4a. Static Validator (Layer 1) -->
+                <div id="node-static" class="node glass-panel p-5 rounded-xl shadow-lg border-l-4 border-yellow-500 w-full">
+                    <div class="flex items-center gap-3 mb-2">
+                        <div class="p-2 bg-yellow-500/20 rounded-lg text-yellow-400">
+                            <i class="fas fa-search"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-bold">Layer 1: Static Validation</h3>
+                            <span class="text-xs text-slate-400">⚡ Always Performed</span>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-300">Syntax, structure, security, best practices checks.</p>
+                    <div class="mt-2 text-xs flex flex-wrap gap-1">
+                        <span class="px-2 py-1 bg-slate-800 text-slate-300 rounded">AST Parsing</span>
+                        <span class="px-2 py-1 bg-slate-800 text-slate-300 rounded">FastMCP Checks</span>
+                        <span class="px-2 py-1 bg-slate-800 text-slate-300 rounded">Security Scan</span>
+                    </div>
+                </div>
+
+                <!-- 4b. LLM Validator (Layer 2) -->
+                <div id="node-llm" class="node glass-panel p-5 rounded-xl shadow-lg border-l-4 border-purple-500 w-full">
+                    <div class="flex items-center gap-3 mb-2">
+                        <div class="p-2 bg-purple-500/20 rounded-lg text-purple-400">
+                            <i class="fas fa-brain"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-bold">Layer 2: LLM Validation</h3>
+                            <span class="text-xs text-red-300 font-semibold">🧠 MANDATORY</span>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-300">Intelligent analysis using Gemini: logic, context, quality scoring.</p>
+                    <div class="mt-2 text-xs flex flex-wrap gap-1">
+                        <span class="px-2 py-1 bg-slate-800 text-slate-300 rounded">Gemini AI</span>
+                        <span class="px-2 py-1 bg-slate-800 text-slate-300 rounded">Logic Analysis</span>
+                        <span class="px-2 py-1 bg-slate-800 text-slate-300 rounded">Quality Score</span>
+                    </div>
+                </div>
+
+                <!-- 4c. Dynamic Validator (Layer 3) -->
+                <div id="node-dynamic" class="node glass-panel p-5 rounded-xl shadow-lg border-l-4 border-green-500 w-full">
+                    <div class="flex items-center gap-3 mb-2">
+                        <div class="p-2 bg-green-500/20 rounded-lg text-green-400">
+                            <i class="fas fa-play-circle"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-bold">Layer 3: Dynamic Validation</h3>
+                            <span class="text-xs text-yellow-300 font-semibold">🚀 RECOMMENDED</span>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-300">Launches server, tests MCP handshake, invokes tools.</p>
+                    <div class="mt-2 text-xs flex flex-wrap gap-1">
+                        <span class="px-2 py-1 bg-slate-800 text-slate-300 rounded">Server Launch</span>
+                        <span class="px-2 py-1 bg-slate-800 text-slate-300 rounded">Handshake Test</span>
+                        <span class="px-2 py-1 bg-slate-800 text-slate-300 rounded">Tool Invocation</span>
+                    </div>
+                </div>
+
+                <!-- 4d. Feedback Processor -->
+                <div id="node-feedback" class="node glass-panel p-5 rounded-xl shadow-lg border-l-4 border-pink-500 w-full">
+                    <div class="flex items-center gap-3 mb-2">
+                        <div class="p-2 bg-pink-500/20 rounded-lg text-pink-400">
+                            <i class="fas fa-comments"></i>
+                        </div>
+                        <h3 class="font-bold">Feedback Processor</h3>
+                    </div>
+                    <p class="text-xs text-slate-300">Converts validation results to actionable feedback.</p>
+                    <div class="mt-2 text-xs flex gap-2">
+                        <span class="px-2 py-1 bg-red-900/50 text-red-300 rounded border border-red-700">Errors</span>
+                        <span class="px-2 py-1 bg-yellow-900/50 text-yellow-300 rounded border border-yellow-700">Warnings</span>
+                        <span class="px-2 py-1 bg-blue-900/50 text-blue-300 rounded border border-blue-700">Suggestions</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. Validation Result Decision -->
+            <div id="node-decision" class="node glass-panel p-6 rounded-xl shadow-xl w-64 border-l-4 border-indigo-500 md:col-start-2 md:row-start-4">
+                <div class="flex items-center gap-3 mb-3">
+                    <div class="p-3 bg-indigo-500/20 rounded-lg text-indigo-400">
+                        <i class="fas fa-code-branch"></i>
+                    </div>
+                    <h3 class="font-bold text-lg">Validation Result</h3>
+                </div>
+                <div class="space-y-2 text-sm text-slate-300">
+                    <div class="bg-green-900/30 p-2 rounded border border-green-700">
+                        <i class="fas fa-check text-green-400"></i> Approved
+                    </div>
+                    <div class="bg-red-900/30 p-2 rounded border border-red-700">
+                        <i class="fas fa-times text-red-400"></i> Needs Revision
+                    </div>
+                </div>
+            </div>
+
+            <!-- 6. Regeneration Loop (Left) -->
+            <div id="node-regenerate" class="node glass-panel p-6 rounded-xl shadow-xl w-64 border-l-4 border-orange-500 md:col-start-1 md:row-start-5">
+                <div class="flex items-center gap-3 mb-3">
+                    <div class="p-3 bg-orange-500/20 rounded-lg text-orange-400">
+                        <i class="fas fa-sync-alt"></i>
+                    </div>
+                    <h3 class="font-bold text-lg">Regeneration</h3>
+                </div>
+                <p class="text-sm text-slate-300">
+                    Creator Agent regenerates code with fixes based on feedback.
+                </p>
+            </div>
+
+            <!-- 7. Success/Output -->
+            <div id="node-success" class="node glass-panel p-6 rounded-xl shadow-xl w-64 border-l-4 border-green-400 md:col-start-2 md:row-start-5">
+                <div class="flex items-center gap-3 mb-3">
+                    <div class="p-3 bg-green-400/20 rounded-lg text-green-400">
+                        <i class="fas fa-check-circle"></i>
+                    </div>
+                    <h3 class="font-bold text-lg">Validated MCP Server</h3>
+                </div>
+                <p class="text-sm text-slate-300">
+                    Code approved and ready for deployment.
+                </p>
+            </div>
+
+        </div>
+
+        <!-- Legend/Info -->
+        <div class="mt-16 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm text-slate-400 max-w-4xl border-t border-slate-800 pt-8">
+            <div class="flex items-start gap-3">
+                <i class="fas fa-robot text-purple-500 mt-1"></i>
+                <div>
+                    <strong class="text-white block mb-1">Creator Agent</strong>
+                    Uses Google ADK with Gemini to generate FastMCP server code from API specifications.
+                </div>
+            </div>
+            <div class="flex items-start gap-3">
+                <i class="fas fa-shield-alt text-yellow-500 mt-1"></i>
+                <div>
+                    <strong class="text-white block mb-1">Super Validator</strong>
+                    Comprehensive validation with static analysis and dynamic testing for production-ready code.
+                </div>
+            </div>
+            <div class="flex items-start gap-3">
+                <i class="fas fa-sync text-orange-500 mt-1"></i>
+                <div>
+                    <strong class="text-white block mb-1">Feedback Loop</strong>
+                    Automatic regeneration based on validation feedback until code meets quality standards.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Tech Stack Modal Logic ---
+        function toggleTechStack() {
+            const modal = document.getElementById('tech-stack-modal');
+            const backdrop = document.getElementById('modal-backdrop');
+            const content = document.getElementById('modal-content');
+            
+            if (modal.classList.contains('hidden')) {
+                // Open
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                
+                setTimeout(() => {
+                    backdrop.classList.remove('opacity-0');
+                    content.classList.remove('scale-90', 'opacity-0');
+                    content.classList.add('scale-100', 'opacity-100');
+                }, 10);
+            } else {
+                // Close
+                backdrop.classList.add('opacity-0');
+                content.classList.remove('scale-100', 'opacity-100');
+                content.classList.add('scale-90', 'opacity-0');
+                
+                setTimeout(() => {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                }, 300);
+            }
+        }
+
+        // --- Logic to Draw Arrows and Animate ---
+
+        const svg = document.getElementById('connections');
+        
+        function getCenter(element) {
+            const rect = element.getBoundingClientRect();
+            return {
+                x: rect.left + rect.width / 2 + window.scrollX,
+                y: rect.top + rect.height / 2 + window.scrollY,
+                top: rect.top + window.scrollY,
+                bottom: rect.bottom + window.scrollY,
+                left: rect.left + window.scrollX,
+                right: rect.right + window.scrollX
+            };
+        }
+
+        function createPath(id, startEl, endEl, type = 'straight') {
+            let path = document.getElementById(id);
+            if (!path) {
+                path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                path.setAttribute("id", id);
+                path.setAttribute("class", "connection-line");
+                path.setAttribute("marker-end", "url(#arrowhead)");
+                svg.appendChild(path);
+            }
+
+            const start = getCenter(startEl);
+            const end = getCenter(endEl);
+
+            let d = "";
+
+            if (type === 'straight') {
+                d = `M ${start.x} ${start.bottom} L ${end.x} ${end.top}`;
+            } else if (type === 'elbow-left') {
+                d = `M ${start.x} ${start.bottom} 
+                     L ${start.x} ${start.bottom + 20} 
+                     L ${end.x} ${start.bottom + 20} 
+                     L ${end.x} ${end.top}`;
+            } else if (type === 'elbow-right') {
+                d = `M ${start.right} ${start.y} 
+                     L ${end.left} ${end.y}`;
+            } else if (type === 'loop-back') {
+                const offset = 120;
+                d = `M ${start.right} ${start.y} 
+                     L ${start.right + offset} ${start.y} 
+                     L ${start.right + offset} ${end.y} 
+                     L ${end.right} ${end.y}`;
+            }
+
+            path.setAttribute("d", d);
+            return path;
+        }
+
+        function createArrowMarker() {
+            // Check if marker already exists
+            if (document.getElementById('arrowhead')) return;
+            
+            const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+            const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+            marker.setAttribute("id", "arrowhead");
+            marker.setAttribute("markerWidth", "10");
+            marker.setAttribute("markerHeight", "7");
+            marker.setAttribute("refX", "9");
+            marker.setAttribute("refY", "3.5");
+            marker.setAttribute("orient", "auto");
+            
+            const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+            polygon.setAttribute("points", "0 0, 10 3.5, 0 7");
+            polygon.setAttribute("fill", "#64748b");
+            
+            marker.appendChild(polygon);
+            defs.appendChild(marker);
+            svg.appendChild(defs);
+        }
+
+        // Draw connections
+        function drawLines() {
+            const input = document.getElementById('node-input');
+            const creator = document.getElementById('node-creator');
+            const error = document.getElementById('node-error');
+            const static = document.getElementById('node-static');
+            const llm = document.getElementById('node-llm');
+            const dynamic = document.getElementById('node-dynamic');
+            const feedback = document.getElementById('node-feedback');
+            const decision = document.getElementById('node-decision');
+            const regenerate = document.getElementById('node-regenerate');
+            const success = document.getElementById('node-success');
+
+            // 1. Input -> Creator
+            createPath('path-1', input, creator, 'straight');
+
+            // 2. Creator -> Error (Left)
+            const p2 = document.getElementById('path-2') || document.createElementNS("http://www.w3.org/2000/svg", "path");
+            p2.setAttribute("id", "path-2");
+            p2.setAttribute("class", "connection-line error-path");
+            p2.setAttribute("marker-end", "url(#arrowhead)");
+            svg.appendChild(p2);
+            const cC = getCenter(creator);
+            const eC = getCenter(error);
+            p2.setAttribute("d", `M ${cC.left} ${cC.y} L ${eC.x} ${cC.y} L ${eC.x} ${eC.top}`);
+
+            // 3. Creator -> Static Validator (Down)
+            createPath('path-3', creator, static, 'straight');
+
+            // 3a. Static -> LLM Validator (Down)
+            createPath('path-3a', static, llm, 'straight');
+
+            // 4. LLM -> Dynamic (Down)
+            createPath('path-4', llm, dynamic, 'straight');
+
+            // 5. Dynamic -> Feedback (Down)
+            createPath('path-5', dynamic, feedback, 'straight');
+
+            // 6. Feedback -> Decision (Down)
+            createPath('path-6', feedback, decision, 'straight');
+
+            // 7. Decision -> Regenerate (Left)
+            const p7 = document.getElementById('path-7') || document.createElementNS("http://www.w3.org/2000/svg", "path");
+            p7.setAttribute("id", "path-7");
+            p7.setAttribute("class", "connection-line regeneration-path");
+            p7.setAttribute("marker-end", "url(#arrowhead)");
+            if (!document.getElementById('path-7')) {
+                svg.appendChild(p7);
+            }
+            const dC = getCenter(decision);
+            const rC = getCenter(regenerate);
+            const midY = dC.y;
+            const offsetX = 40;
+            p7.setAttribute("d", `M ${dC.left} ${dC.y} 
+                                 L ${dC.left - offsetX} ${midY} 
+                                 L ${rC.x - offsetX} ${midY} 
+                                 L ${rC.x} ${rC.top}`);
+
+            // 8. Regenerate -> Creator (Loop Back)
+            const loopPath = document.getElementById('path-loop') || document.createElementNS("http://www.w3.org/2000/svg", "path");
+            loopPath.setAttribute("id", "path-loop");
+            loopPath.setAttribute("class", "connection-line regeneration-path");
+            loopPath.setAttribute("marker-end", "url(#arrowhead)");
+            if (!document.getElementById('path-loop')) {
+                svg.appendChild(loopPath);
+            }
+            const rC_center = getCenter(regenerate);
+            const cC_center = getCenter(creator);
+            const loopOffset = 100;
+            loopPath.setAttribute("d", `M ${rC_center.right} ${rC_center.y} 
+                                       L ${rC_center.right + loopOffset} ${rC_center.y} 
+                                       L ${rC_center.right + loopOffset} ${cC_center.y - 60} 
+                                       L ${cC_center.x} ${cC_center.y - 60} 
+                                       L ${cC_center.x} ${cC_center.top}`);
+
+            // 9. Decision -> Success (Down - Straight)
+            createPath('path-success', decision, success, 'straight');
+            const successPath = document.getElementById('path-success');
+            if (successPath) {
+                successPath.classList.add('success-path');
+            }
+        }
+
+        // --- Animation Logic ---
+
+        const packet = document.getElementById('packet');
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        async function movePacket(pathId, duration = 800) {
+            const path = document.getElementById(pathId);
+            if(!path) return;
+            path.classList.add('active');
+            
+            const len = path.getTotalLength();
+            packet.style.display = 'block';
+            
+            const startTime = performance.now();
+            
+            return new Promise(resolve => {
+                function animate(time) {
+                    let fraction = (time - startTime) / duration;
+                    if (fraction > 1) fraction = 1;
+
+                    const point = path.getPointAtLength(fraction * len);
+                    packet.style.left = (point.x - 6) + 'px'; 
+                    packet.style.top = (point.y - 6) + 'px';
+
+                    if (fraction < 1) {
+                        requestAnimationFrame(animate);
+                    } else {
+                        path.classList.remove('active');
+                        resolve();
+                    }
+                }
+                requestAnimationFrame(animate);
+            });
+        }
+
+        async function flashNode(nodeId, type = 'process') {
+            const node = document.getElementById(nodeId);
+            if(!node) return;
+            node.classList.add('node-active');
+            if(type === 'process') node.classList.add('processing');
+            
+            if(type === 'error') node.style.borderColor = '#EF4444';
+            if(type === 'success') node.style.borderColor = '#10B981';
+            
+            await sleep(800);
+            
+            node.classList.remove('node-active');
+            node.classList.remove('processing');
+            node.style.borderColor = '';
+        }
+
+        let isAnimating = false;
+
+        async function simulateFlow(scenario) {
+            if (isAnimating) return;
+            isAnimating = true;
+
+            packet.style.display = 'none';
+
+            // 1. Input
+            await flashNode('node-input');
+            await movePacket('path-1');
+            await flashNode('node-creator');
+
+            if (scenario === 'validation_fail') {
+                // Move to Error
+                await movePacket('path-2');
+                await flashNode('node-error', 'error');
+            } else {
+                // Pass to Static Validator (Layer 1)
+                await movePacket('path-3');
+                await flashNode('node-static');
+
+                // Static -> LLM Validation (Layer 2)
+                await movePacket('path-3a');
+                await flashNode('node-llm');
+
+                // LLM -> Dynamic Validation (Layer 3)
+                await movePacket('path-4');
+                await flashNode('node-dynamic');
+
+                // Dynamic -> Feedback
+                await movePacket('path-5');
+                await flashNode('node-feedback');
+
+                // Feedback -> Decision
+                await movePacket('path-6');
+                await flashNode('node-decision');
+
+                if (scenario === 'regeneration') {
+                    // Decision -> Regenerate
+                    await sleep(300);
+                    const path7 = document.getElementById('path-7');
+                    if (path7) {
+                        await movePacket('path-7');
+                        await flashNode('node-regenerate');
+                    }
+                    
+                    // Loop back to Creator
+                    await sleep(200);
+                    const loopPath = document.getElementById('path-loop');
+                    if (loopPath) {
+                        await movePacket('path-loop');
+                        await flashNode('node-creator');
+                    }
+                    
+                    // Re-run validation
+                    await sleep(300);
+                    await movePacket('path-3');
+                    await flashNode('node-static');
+                    await movePacket('path-3a');
+                    await flashNode('node-llm');
+                    await movePacket('path-4');
+                    await flashNode('node-dynamic');
+                    await movePacket('path-5');
+                    await flashNode('node-feedback');
+                    await movePacket('path-6');
+                    await flashNode('node-decision');
+                    
+                    // Finally Success
+                    await sleep(300);
+                    await movePacket('path-success');
+                    await flashNode('node-success', 'success');
+                } else {
+                    // Direct Success: Decision -> Success
+                    await movePacket('path-success');
+                    await flashNode('node-success', 'success');
+                }
+            }
+            
+            packet.style.display = 'none';
+            isAnimating = false;
+        }
+
+        // Init
+        window.addEventListener('load', () => {
+            createArrowMarker();
+            setTimeout(() => {
+                drawLines();
+                // Ensure regeneration paths are visible
+                const p7 = document.getElementById('path-7');
+                const loop = document.getElementById('path-loop');
+                if (p7) p7.style.display = 'block';
+                if (loop) loop.style.display = 'block';
+            }, 200);
+        });
+
+        window.addEventListener('resize', () => {
+            setTimeout(drawLines, 100);
+        });
+
+    </script>
+</body>
+</html>
+
